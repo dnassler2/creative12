@@ -414,6 +414,11 @@
       // Interactive Anchors ('x' = Emitter, 'y' = Attractor, 'z' = Deflector)
       let anchors = [];
       let nextSpawnTypeIdx = 0;
+      let lastSceneMode = 'default';
+      let evolutionElapsed = 0;
+      let edgeStallTimer = 0;
+      const MAX_EVOLUTION_SECONDS = 180;
+      const EDGE_STALL_SECONDS = 6;
 
       // Active Shooting Stars
       let stars = [];
@@ -544,6 +549,9 @@
         ];
         anchors[0].emitAngle = -0.25;
         nextSpawnTypeIdx = 0;
+        lastSceneMode = 'default';
+        evolutionElapsed = 0;
+        edgeStallTimer = 0;
         stars = [];
         updateAnchorCount();
       }
@@ -581,8 +589,19 @@
         for (let i = 0; i < total; i++) {
           anchors.push(createAnchor(types[i], candidates[i].col, candidates[i].row, 1));
         }
+        lastSceneMode = 'auto';
+        evolutionElapsed = 0;
+        edgeStallTimer = 0;
         stars = [];
         updateAnchorCount();
+      }
+
+      function resetScene() {
+        if (lastSceneMode === 'auto') {
+          autoPopulate(state.populateCount);
+        } else {
+          initDefaultAnchors();
+        }
       }
 
       function updateAnchorCount() {
@@ -704,6 +723,27 @@
       }
 
       function updateSimulation(dt, timeSec) {
+        // Periodic / edge-stall scene reset during evolution
+        if (state.evolution && anchors.length > 0) {
+          evolutionElapsed += dt;
+          let allAtSideEdges = cols > 3;
+          for (let i = 0; i < anchors.length; i++) {
+            const a = anchors[i];
+            if (a.col > 0 && a.col < cols - 1) {
+              allAtSideEdges = false;
+              break;
+            }
+          }
+          edgeStallTimer = allAtSideEdges ? edgeStallTimer + dt : 0;
+
+          if (edgeStallTimer >= EDGE_STALL_SECONDS || evolutionElapsed >= MAX_EVOLUTION_SECONDS) {
+            resetScene();
+            return;
+          }
+        } else {
+          edgeStallTimer = 0;
+        }
+
         const decayRate = 11 / Math.max(4, state.trailLength);
 
         // 1. Calm Random Punctuation Mutation on Base Grid
@@ -1184,6 +1224,8 @@
       document.getElementById('clearAnchorsBtn').addEventListener('click', () => {
         anchors = [];
         stars = [];
+        evolutionElapsed = 0;
+        edgeStallTimer = 0;
         updateAnchorCount();
       });
 
