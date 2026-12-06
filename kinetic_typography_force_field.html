@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KINETIC // TYPOGRAPHY — XYZ TRAJECTORY FIELD</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-color: #000000;
+      --ink-color: #ffffff;
+      --panel-bg: rgba(0, 0, 0, 0.88);
+      --border-color: rgba(255, 255, 255, 0.28);
+      --glow-shadow: none;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-color);
+      color: var(--ink-color);
+      font-family: 'JetBrains Mono', 'SF Mono', 'Menlo', 'Consolas', 'Courier New', monospace;
+      transition: color 0.2s ease;
+    }
+
+    #fieldCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    /* Subtle CRT Screen Scanline Overlay */
+    #crtOverlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      background: linear-gradient(
+        rgba(0, 0, 0, 0) 50%,
+        rgba(0, 0, 0, 0.42) 50%
+      );
+      background-size: 100% 4px;
+      opacity: 0.8;
+      transition: opacity 0.2s ease;
+    }
+
+    /* Minimal Brutalist HUD */
+    #hudWrapper {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      max-width: calc(100vw - 32px);
+    }
+
+    .hud-btn {
+      background: var(--panel-bg);
+      color: var(--ink-color);
+      border: 1px solid var(--border-color);
+      font-family: inherit;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 6px 8px;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+      box-shadow: var(--glow-shadow);
+    }
+
+    .hud-btn:hover {
+      border-color: var(--ink-color);
+    }
+
+    .hud-btn.active {
+      background: var(--ink-color);
+      color: var(--bg-color);
+      border-color: var(--ink-color);
+      font-weight: 700;
+    }
+
+    #hudPanel {
+      width: 280px;
+      max-width: 100%;
+      max-height: calc(100vh - 70px);
+      overflow-y: auto;
+      background: var(--panel-bg);
+      border: 1px solid var(--border-color);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: var(--glow-shadow);
+    }
+
+    #hudPanel.collapsed {
+      display: none;
+    }
+
+    .hud-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.85;
+    }
+
+    .btn-row-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+
+    .btn-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 14px;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      width: 100%;
+      height: 2px;
+      background: var(--border-color);
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 10px;
+      height: 14px;
+      background: var(--ink-color);
+      border: 1px solid var(--bg-color);
+      margin-top: -6px;
+    }
+
+    input[type="range"]::-moz-range-track {
+      width: 100%;
+      height: 2px;
+      background: var(--border-color);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 10px;
+      height: 14px;
+      background: var(--ink-color);
+      border: 1px solid var(--bg-color);
+      border-radius: 0;
+    }
+
+    .hud-footer {
+      border-top: 1px solid var(--border-color);
+      padding-top: 8px;
+      font-size: 9px;
+      line-height: 1.5;
+      opacity: 0.72;
+      letter-spacing: 0.04em;
+    }
+
+    #telemetry {
+      position: fixed;
+      bottom: 14px;
+      left: 16px;
+      z-index: 15;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      opacity: 0.7;
+      pointer-events: none;
+      text-transform: uppercase;
+    }
+
+    #telemetry.hidden {
+      display: none;
+    }
+
+    @media (max-width: 480px) {
+      #hudWrapper {
+        top: 10px;
+        right: 10px;
+      }
+      #hudPanel {
+        width: 260px;
+        padding: 10px;
+        gap: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="fieldCanvas"></canvas>
+  <div id="crtOverlay"></div>
+
+  <div id="telemetry">
+    [x] EMIT // [y] ATTRACT // [z] DEFLECT &mdash; ANCHORS: <span id="anchorCount">3</span>
+  </div>
+
+  <div id="hudWrapper">
+    <button id="toggleHudBtn" class="hud-btn" title="Toggle Interface [H]">[H] HUD</button>
+
+    <div id="hudPanel">
+      <div class="hud-header">
+        <span>XYZ // STREAM v2.0</span>
+        <span id="starCounter">0 STREAMS</span>
+      </div>
+
+      <!-- 1. Anchor Placement Mode -->
+      <div class="control-group">
+        <div class="control-label"><span>01 // ANCHOR TOOL</span></div>
+        <div class="btn-row-4">
+          <button class="hud-btn active" data-tool="cycle">CYCLE</button>
+          <button class="hud-btn" data-tool="x">ADD X</button>
+          <button class="hud-btn" data-tool="y">ADD Y</button>
+          <button class="hud-btn" data-tool="z">ADD Z</button>
+        </div>
+      </div>
+
+      <!-- 2. Ink Color -->
+      <div class="control-group">
+        <div class="control-label"><span>02 // PHOSPHOR INK</span></div>
+        <div class="btn-row-2">
+          <button class="hud-btn active" data-ink="white">WHITE #FFF</button>
+          <button class="hud-btn" data-ink="green">CRT GREEN</button>
+        </div>
+      </div>
+
+      <!-- 3. Sliders -->
+      <div class="control-group">
+        <div class="control-label">
+          <span>EMISSION RATE</span>
+          <span id="valRate">7/S</span>
+        </div>
+        <input type="range" id="sliderRate" min="1" max="18" step="1" value="7" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>Y GRAVITY</span>
+          <span id="valGravity">1.0X</span>
+        </div>
+        <input type="range" id="sliderGravity" min="0.2" max="3" step="0.1" value="1" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>Z DEFLECTION</span>
+          <span id="valDeflect">1.0X</span>
+        </div>
+        <input type="range" id="sliderDeflect" min="0.2" max="3" step="0.1" value="1" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>TRAIL LENGTH</span>
+          <span id="valTrail">16</span>
+        </div>
+        <input type="range" id="sliderTrail" min="6" max="32" step="1" value="16" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>UPDATE SPEED</span>
+          <span id="valSpeed">1.0X</span>
+        </div>
+        <input type="range" id="sliderSpeed" min="0" max="3" step="0.1" value="1" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>RASTER INTENSITY</span>
+          <span id="valRaster">75%</span>
+        </div>
+        <input type="range" id="sliderRaster" min="0" max="100" step="5" value="75" />
+      </div>
+
+      <!-- 4. Auto-Populate & Evolution -->
+      <div class="control-group">
+        <div class="control-label">
+          <span>POPULATE COUNT</span>
+          <span id="valPopulate">9</span>
+        </div>
+        <input type="range" id="sliderPopulate" min="3" max="24" step="1" value="9" />
+      </div>
+
+      <div class="btn-row-2">
+        <button id="autoPopulateBtn" class="hud-btn">AUTO POPULATE</button>
+        <button id="evolutionBtn" class="hud-btn active">EVOLUTION: ON</button>
+      </div>
+
+      <!-- 5. Actions -->
+      <div class="btn-row-2">
+        <button id="resetAnchorsBtn" class="hud-btn">RESET XYZ</button>
+        <button id="clearAnchorsBtn" class="hud-btn">CLEAR ALL</button>
+      </div>
+
+      <div class="hud-footer">
+        CLICK NODE: CYCLE [x &rarr; y &rarr; z &rarr; OFF]<br/>
+        DRAG ANCHOR: REPOSITION NODE<br/>
+        [H] KEY: HIDE/SHOW INTERFACE
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * KINETIC TYPOGRAPHY // XYZ SHOOTING STAR FIELD
+     * Strict Character Set: !@#^&*()-=_+{};:"’<>,./\|xyz
+     */
+    (function () {
+      'use strict';
+
+      // Strict Character Sets
+      const PUNCTUATION_CHARS = '!@#^&*()-=_+{};:"’<>,./\\|';
+      const ANCHOR_TYPES = ['x', 'y', 'z'];
+
+      const THEMES = {
+        white: {
+          bg: '#000000',
+          ink: '#ffffff',
+          border: 'rgba(255, 255, 255, 0.28)',
+          glow: 'none',
+          canvasGlow: 4
+        },
+        green: {
+          bg: '#000000',
+          ink: '#33ff66',
+          border: 'rgba(51, 255, 102, 0.35)',
+          glow: '0 0 12px rgba(51, 255, 102, 0.2)',
+          canvasGlow: 10
+        }
+      };
+
+      const state = {
+        ink: 'white',
+        tool: 'cycle', // 'cycle' | 'x' | 'y' | 'z'
+        emissionRate: 7, // stars per second per 'x' anchor
+        yGravity: 1.0,
+        zDeflect: 1.0,
+        trailLength: 16,
+        updateSpeed: 1.0,
+        rasterIntensity: 0.75,
+        populateCount: 9,
+        evolution: true,
+        glyphSize: 54,
+        hudVisible: true
+      };
+
+      // DOM Elements
+      const canvas = document.getElementById('fieldCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const crtOverlay = document.getElementById('crtOverlay');
+      const hudPanel = document.getElementById('hudPanel');
+      const telemetry = document.getElementById('telemetry');
+      const anchorCountEl = document.getElementById('anchorCount');
+      const starCounterEl = document.getElementById('starCounter');
+
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      // Static Monospace Grid of Mutating Punctuation
+      let gridCells = [];
+      let cols = 0;
+      let rows = 0;
+      let cellW = 0;
+      let cellH = 0;
+
+      // Interactive Anchors ('x' = Emitter, 'y' = Attractor, 'z' = Deflector)
+      let anchors = [];
+      let nextSpawnTypeIdx = 0;
+
+      // Active Shooting Stars
+      let stars = [];
+
+      // Dragging & Click State
+      let draggingAnchor = null;
+      let pointerDownPos = { x: 0, y: 0 };
+      let pointerMoved = false;
+
+      // Utility: Random Punctuation Character (strictly from !@#^&*()-=_+{};:"’<>,./\|)
+      function randomPunctuation() {
+        return PUNCTUATION_CHARS[Math.floor(Math.random() * PUNCTUATION_CHARS.length)];
+      }
+
+      // Directional glyph based on velocity vector
+      function velocityGlyph(vx, vy) {
+        const angle = Math.atan2(vy, vx);
+        const deg = (angle * 180) / Math.PI;
+        if (deg >= -22.5 && deg <= 22.5) return '>';
+        if (deg >= 157.5 || deg <= -157.5) return '<';
+        if (deg > -112.5 && deg < -67.5) return '^';
+        if (deg > 67.5 && deg < 112.5) return '|';
+        if ((deg > 22.5 && deg <= 67.5) || (deg > -157.5 && deg <= -112.5)) return '\\';
+        return '/';
+      }
+
+      // --- 1. GRID SETUP ---
+      function snapToGrid(px, py) {
+        const col = Math.max(0, Math.min(cols - 1, Math.floor(px / cellW)));
+        const row = Math.max(0, Math.min(rows - 1, Math.floor(py / cellH)));
+        return {
+          col,
+          row,
+          x: (col + 0.5) * cellW,
+          y: (row + 0.5) * cellH
+        };
+      }
+
+      function buildGrid() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+
+        // Scale glyph size slightly on smaller viewports
+        state.glyphSize = width < 600 ? 40 : 54;
+
+        const targetColW = state.glyphSize * 0.82;
+        const targetRowH = state.glyphSize * 1.05;
+
+        cols = Math.max(4, Math.ceil(width / targetColW));
+        rows = Math.max(4, Math.ceil(height / targetRowH));
+
+        cellW = width / cols;
+        cellH = height / rows;
+
+        gridCells = [];
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            gridCells.push({
+              col: c,
+              row: r,
+              x: (c + 0.5) * cellW,
+              y: (r + 0.5) * cellH,
+              char: randomPunctuation(),
+              nextGlitchTime: Math.random() * 4.5,
+              energy: 0, // 0..1 brightness boost from passing streams
+              isHead: false
+            });
+          }
+        }
+
+        // Keep existing anchors aligned to the grid on resize
+        for (let i = 0; i < anchors.length; i++) {
+          const a = anchors[i];
+          const col = Math.max(0, Math.min(cols - 1, a.col ?? Math.floor(a.x / cellW)));
+          const row = Math.max(0, Math.min(rows - 1, a.row ?? Math.floor(a.y / cellH)));
+          a.col = col;
+          a.row = row;
+          a.x = (col + 0.5) * cellW;
+          a.y = (row + 0.5) * cellH;
+          a.px = a.x;
+          a.py = a.y;
+        }
+      }
+
+      // --- 2. ANCHOR FACTORY & CONFIGURATION ---
+      function defaultAnchorPower(type) {
+        if (type === 'x') return 1.0;
+        if (type === 'y') return 0.55;
+        return 1.2;
+      }
+
+      function createAnchor(type, col, row, pulse = 0) {
+        const x = (col + 0.5) * cellW;
+        const y = (row + 0.5) * cellH;
+        return {
+          id: Date.now() + Math.random(),
+          type,
+          col,
+          row,
+          x,
+          y,
+          px: x,
+          py: y,
+          vx: 0,
+          vy: 0,
+          emitTimer: 0,
+          emitAngle: Math.random() * Math.PI * 2,
+          power: defaultAnchorPower(type),
+          pulse
+        };
+      }
+
+      function initDefaultAnchors() {
+        const p1 = snapToGrid(width * 0.24, height * 0.52);
+        const p2 = snapToGrid(width * 0.50, height * 0.44);
+        const p3 = snapToGrid(width * 0.78, height * 0.50);
+
+        anchors = [
+          createAnchor('x', p1.col, p1.row, 0),
+          createAnchor('z', p2.col, p2.row, 0),
+          createAnchor('y', p3.col, p3.row, 0)
+        ];
+        anchors[0].emitAngle = -0.25;
+        nextSpawnTypeIdx = 0;
+        stars = [];
+        updateAnchorCount();
+      }
+
+      function autoPopulate(count) {
+        const marginC = cols > 4 ? 1 : 0;
+        const marginR = rows > 4 ? 1 : 0;
+        const candidates = [];
+        for (let r = marginR; r < rows - marginR; r++) {
+          for (let c = marginC; c < cols - marginC; c++) {
+            candidates.push({ col: c, row: r });
+          }
+        }
+        // Shuffle grid cells
+        for (let i = candidates.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = candidates[i];
+          candidates[i] = candidates[j];
+          candidates[j] = tmp;
+        }
+
+        const total = Math.min(count, candidates.length);
+        const types = [];
+        for (let i = 0; i < total; i++) {
+          types.push(ANCHOR_TYPES[i % ANCHOR_TYPES.length]);
+        }
+        for (let i = types.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = types[i];
+          types[i] = types[j];
+          types[j] = tmp;
+        }
+
+        anchors = [];
+        for (let i = 0; i < total; i++) {
+          anchors.push(createAnchor(types[i], candidates[i].col, candidates[i].row, 1));
+        }
+        stars = [];
+        updateAnchorCount();
+      }
+
+      function updateAnchorCount() {
+        anchorCountEl.textContent = anchors.length;
+      }
+
+      function findAnchorAt(px, py, radius = 48) {
+        let best = null;
+        let bestDist = radius;
+        for (let i = anchors.length - 1; i >= 0; i--) {
+          const a = anchors[i];
+          const d = Math.hypot(a.x - px, a.y - py);
+          if (d < bestDist) {
+            bestDist = d;
+            best = a;
+          }
+        }
+        return best;
+      }
+
+      // --- 3. POINTER INTERACTIONS (PLACE / CYCLE / DRAG ANCHORS) ---
+      canvas.addEventListener('pointerdown', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+
+        pointerDownPos = { x: px, y: py };
+        pointerMoved = false;
+        draggingAnchor = findAnchorAt(px, py, 52);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!draggingAnchor) return;
+        const rect = canvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+
+        if (Math.hypot(px - pointerDownPos.x, py - pointerDownPos.y) > 6) {
+          pointerMoved = true;
+        }
+        const snapped = snapToGrid(px, py);
+        draggingAnchor.col = snapped.col;
+        draggingAnchor.row = snapped.row;
+        draggingAnchor.x = snapped.x;
+        draggingAnchor.y = snapped.y;
+        draggingAnchor.px = snapped.x;
+        draggingAnchor.py = snapped.y;
+        draggingAnchor.vx = 0;
+        draggingAnchor.vy = 0;
+      });
+
+      canvas.addEventListener('pointerup', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+
+        if (!pointerMoved) {
+          const hit = findAnchorAt(px, py, 52);
+          if (hit) {
+            // Cycle existing anchor: x -> y -> z -> remove
+            const idx = ANCHOR_TYPES.indexOf(hit.type);
+            if (idx < ANCHOR_TYPES.length - 1) {
+              hit.type = ANCHOR_TYPES[idx + 1];
+              hit.power = defaultAnchorPower(hit.type);
+              hit.pulse = 1;
+            } else {
+              anchors = anchors.filter(a => a !== hit);
+            }
+          } else {
+            // Place new anchor snapped to clicked grid cell
+            const chosenType = state.tool === 'cycle'
+              ? ANCHOR_TYPES[nextSpawnTypeIdx++ % ANCHOR_TYPES.length]
+              : state.tool;
+            const snapped = snapToGrid(px, py);
+
+            anchors.push(createAnchor(chosenType, snapped.col, snapped.row, 1));
+          }
+          updateAnchorCount();
+        }
+
+        draggingAnchor = null;
+        pointerMoved = false;
+      });
+
+      // --- 4. SHOOTING STAR EMISSION & STEERING PHYSICS ---
+      function spawnShootingStar(emitter) {
+        // Aim generally toward nearest 'y' attractor if one exists, with crisp angular spread
+        const attractors = anchors.filter(a => a.type === 'y');
+        let baseAngle;
+
+        if (attractors.length > 0) {
+          const target = attractors[Math.floor(Math.random() * attractors.length)];
+          const angleToY = Math.atan2(target.y - emitter.y, target.x - emitter.x);
+          // Fan out in a graceful sweeping arc around the vector toward Y
+          emitter.emitAngle += 0.42;
+          const fanOffset = Math.sin(emitter.emitAngle) * 0.72 + (Math.random() - 0.5) * 0.25;
+          baseAngle = angleToY + fanOffset;
+        } else {
+          emitter.emitAngle += 0.35;
+          baseAngle = emitter.emitAngle + (Math.random() - 0.5) * 0.2;
+        }
+
+        const speed = 340 + Math.random() * 160; // pixels/sec
+        const startOffset = Math.min(cellW, cellH) * 0.4;
+
+        stars.push({
+          x: emitter.x + Math.cos(baseAngle) * startOffset,
+          y: emitter.y + Math.sin(baseAngle) * startOffset,
+          vx: Math.cos(baseAngle) * speed,
+          vy: Math.sin(baseAngle) * speed,
+          life: 0,
+          maxLife: 5.5
+        });
+
+        // Slight recoil push on 'x' from spewing particles
+        emitter.vx -= Math.cos(baseAngle) * 18;
+        emitter.vy -= Math.sin(baseAngle) * 18;
+        emitter.pulse = 0.65;
+      }
+
+      function updateSimulation(dt, timeSec) {
+        const decayRate = 11 / Math.max(4, state.trailLength);
+
+        // 1. Calm Random Punctuation Mutation on Base Grid
+        for (let i = 0; i < gridCells.length; i++) {
+          const cell = gridCells[i];
+          cell.isHead = false;
+          if (timeSec >= cell.nextGlitchTime) {
+            cell.char = randomPunctuation();
+            // Staggered organic mutation intervals (1.5s to 7s)
+            cell.nextGlitchTime = timeSec + 1.5 + Math.random() * 5.5;
+          }
+          // Decay energized glow from passing streams
+          if (cell.energy > 0) {
+            cell.energy = Math.max(0, cell.energy - dt * decayRate);
+          }
+        }
+
+        // 2. Anchor Motion, Decay, Evolution & 'x' Emitter Spawning
+        const newAnchors = [];
+        const anchorDamping = Math.exp(-3.8 * dt);
+
+        for (let i = 0; i < anchors.length; i++) {
+          const a = anchors[i];
+          if (a.pulse > 0) {
+            a.pulse = Math.max(0, a.pulse - dt * 2.5);
+          }
+
+          // Integrate anchor velocity with fast exponential decay and grid snapping
+          if (a !== draggingAnchor && (Math.abs(a.vx) > 0.25 || Math.abs(a.vy) > 0.25)) {
+            a.px += a.vx * dt;
+            a.py += a.vy * dt;
+            a.vx *= anchorDamping;
+            a.vy *= anchorDamping;
+
+            // Wrap top/bottom if an anchor (such as 'x') falls off vertically
+            if (a.py < 0) a.py = ((a.py % height) + height) % height;
+            else if (a.py >= height) a.py = a.py % height;
+
+            // Keep within horizontal bounds
+            a.px = Math.max(cellW * 0.5, Math.min(width - cellW * 0.5, a.px));
+
+            const snapped = snapToGrid(a.px, a.py);
+            a.col = snapped.col;
+            a.row = snapped.row;
+            a.x = snapped.x;
+            a.y = snapped.y;
+          } else {
+            a.vx = 0;
+            a.vy = 0;
+          }
+
+          if (a.type === 'x') {
+            const rateScale = state.evolution ? a.power : 1.0;
+            const effectiveRate = state.emissionRate * rateScale;
+            if (effectiveRate > 0.15) {
+              const spawnInterval = 1 / effectiveRate;
+              a.emitTimer += dt;
+              while (a.emitTimer >= spawnInterval) {
+                a.emitTimer -= spawnInterval;
+                spawnShootingStar(a);
+              }
+            }
+            if (state.evolution) {
+              a.power = Math.max(0, a.power - dt * 0.042);
+              if (a.power <= 0.04) {
+                a.type = 'y';
+                a.power = defaultAnchorPower('y');
+                a.emitTimer = 0;
+                a.pulse = 1;
+              }
+            }
+          } else if (a.type === 'y' && state.evolution) {
+            a.power += dt * 0.015;
+            if (a.power >= 2.0) {
+              a.type = 'z';
+              a.power = defaultAnchorPower('z');
+              a.pulse = 1;
+            }
+          } else if (a.type === 'z' && state.evolution) {
+            a.power -= dt * 0.018;
+            if (a.power <= 0.2) {
+              let xCount = 0;
+              let yCount = 0;
+              for (let k = 0; k < anchors.length; k++) {
+                if (anchors[k].type === 'x') xCount++;
+                else if (anchors[k].type === 'y') yCount++;
+              }
+
+              // Split 'z' into 'x' and 'y' separating at a random, quickly decaying velocity
+              if (anchors.length + newAnchors.length < 24) {
+                const sepAngle = Math.random() * Math.PI * 2;
+                const sepSpeed = 180 + Math.random() * 140;
+                const svx = Math.cos(sepAngle) * sepSpeed;
+                const svy = Math.sin(sepAngle) * sepSpeed;
+
+                a.type = 'x';
+                a.power = defaultAnchorPower('x');
+                a.emitTimer = 0;
+                a.pulse = 1;
+                a.vx = svx;
+                a.vy = svy;
+
+                const sibling = createAnchor('y', a.col, a.row, 1);
+                sibling.px = a.px;
+                sibling.py = a.py;
+                sibling.vx = -svx;
+                sibling.vy = -svy;
+                newAnchors.push(sibling);
+              } else {
+                const nextType = xCount <= yCount ? 'x' : 'y';
+                a.type = nextType;
+                a.power = defaultAnchorPower(nextType);
+                a.emitTimer = 0;
+                a.pulse = 1;
+              }
+            }
+          }
+        }
+        if (newAnchors.length > 0) {
+          anchors.push(...newAnchors);
+          updateAnchorCount();
+        }
+
+        // 3. Update Streams ('y' Attraction & 'z' Deflection)
+        const baseAttract = 165000 * state.yGravity;
+        const baseDeflectRadius = 115;
+        const stepSize = Math.max(8, Math.min(cellW, cellH) * 0.45);
+
+        for (let i = stars.length - 1; i >= 0; i--) {
+          const s = stars[i];
+          s.life += dt;
+
+          let absorbed = false;
+
+          for (let j = 0; j < anchors.length; j++) {
+            const a = anchors[j];
+            const dx = a.x - s.x;
+            const dy = a.y - s.y;
+            const distSq = dx * dx + dy * dy;
+            const dist = Math.sqrt(distSq);
+
+            if (a.type === 'y') {
+              const yFactor = state.evolution ? a.power : 1.0;
+              // Gravitational attraction toward 'y'
+              if (dist < 24) {
+                // Absorbed into 'y' core
+                a.pulse = 0.9;
+                if (state.evolution) {
+                  a.power = Math.min(2.1, a.power + 0.065);
+                }
+                absorbed = true;
+                break;
+              }
+              const clampedDistSq = Math.max(1600, distSq);
+              const pull = (baseAttract * yFactor) / clampedDistSq;
+              s.vx += (dx / dist) * pull * dt;
+              s.vy += (dy / dist) * pull * dt;
+            } else if (a.type === 'z') {
+              const zFactor = (state.evolution ? a.power : 1.0) * state.zDeflect;
+              const deflectRadius = Math.max(44, baseDeflectRadius * Math.min(1.65, zFactor));
+              // Sharp deflection / bounce off 'z' force radius
+              if (dist < deflectRadius && dist > 0.01) {
+                // Normal pointing away from 'z'
+                const nx = -dx / dist;
+                const ny = -dy / dist;
+
+                // Reflect incoming velocity if moving toward 'z'
+                const dot = s.vx * nx + s.vy * ny;
+                if (dot < 0) {
+                  const bounce = 1 + 1.05 * Math.min(1.5, zFactor);
+                  s.vx -= bounce * dot * nx;
+                  s.vy -= bounce * dot * ny;
+                  // Add crisp tangential scatter
+                  s.vx += -ny * 45 * Math.min(1.5, zFactor);
+                  s.vy += nx * 45 * Math.min(1.5, zFactor);
+                  // Slight impact push on 'z' in the direction of particle momentum
+                  a.vx -= nx * 28;
+                  a.vy -= ny * 28;
+                  a.pulse = 0.95;
+                  if (state.evolution) {
+                    a.power = Math.max(0.15, a.power - 0.055);
+                  }
+                }
+                // Push outside boundary cleanly so it never gets stuck inside 'z'
+                s.x = a.x + nx * (deflectRadius + 2);
+                s.y = a.y + ny * (deflectRadius + 2);
+              }
+            }
+          }
+
+          if (absorbed || s.life > s.maxLife) {
+            stars.splice(i, 1);
+            continue;
+          }
+
+          // Clamp speed to maintain sleek comet trajectories
+          const speed = Math.hypot(s.vx, s.vy);
+          const minSpeed = 240;
+          const maxSpeed = 680;
+          if (speed > maxSpeed) {
+            s.vx = (s.vx / speed) * maxSpeed;
+            s.vy = (s.vy / speed) * maxSpeed;
+          } else if (speed < minSpeed && speed > 0.01) {
+            s.vx = (s.vx / speed) * minSpeed;
+            s.vy = (s.vy / speed) * minSpeed;
+          }
+
+          // Integrate position and illuminate grid cells along the path
+          const prevX = s.x;
+          const prevY = s.y;
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+
+          const segDist = Math.hypot(s.x - prevX, s.y - prevY);
+          const steps = Math.max(1, Math.ceil(segDist / stepSize));
+          for (let step = 0; step <= steps; step++) {
+            const t = step / steps;
+            const px = prevX + (s.x - prevX) * t;
+            const py = prevY + (s.y - prevY) * t;
+            const col = Math.floor(px / cellW);
+            const row = Math.floor(py / cellH);
+            if (col >= 0 && col < cols && row >= 0 && row < rows) {
+              const cell = gridCells[row * cols + col];
+              cell.energy = 1.0;
+              if (step === steps) {
+                cell.isHead = true;
+                cell.char = velocityGlyph(s.vx, s.vy);
+              } else if (!cell.isHead && Math.random() < 0.35) {
+                cell.char = randomPunctuation();
+              }
+            }
+          }
+
+          // Cull offscreen stars after clearing viewport
+          const margin = 180;
+          if (
+            s.x < -margin ||
+            s.x > width + margin ||
+            s.y < -margin ||
+            s.y > height + margin
+          ) {
+            stars.splice(i, 1);
+          }
+        }
+
+        starCounterEl.textContent = `${stars.length} STREAMS`;
+      }
+
+      // --- 5. RENDERING PIPELINE ---
+      function render(timeSec) {
+        const theme = THEMES[state.ink];
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // Pitch black background
+        ctx.fillStyle = theme.bg;
+        ctx.fillRect(0, 0, width, height);
+
+        const fontSize = state.glyphSize;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Map grid cells occupied by 'x', 'y', 'z' anchors
+        const anchorAtCell = new Map();
+        for (let i = 0; i < anchors.length; i++) {
+          const a = anchors[i];
+          anchorAtCell.set(a.row * cols + a.col, a);
+        }
+
+        // Pass 1: Unified Monospace Grid (Background Punctuation + Grid-Bound Streams + XYZ Anchors)
+        const boxW = cellW * 0.9;
+        const boxH = cellH * 0.9;
+
+        for (let i = 0; i < gridCells.length; i++) {
+          const cell = gridCells[i];
+          const anchor = anchorAtCell.get(i);
+
+          if (anchor) {
+            drawGridAnchor(anchor, cell, fontSize, boxW, boxH, theme);
+          } else if (cell.isHead) {
+            // Crisp inverted block for the stream head character in the grid
+            ctx.font = `800 ${fontSize}px 'JetBrains Mono', 'SF Mono', 'Menlo', monospace`;
+            ctx.shadowColor = theme.ink;
+            ctx.shadowBlur = theme.canvasGlow;
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = theme.ink;
+            ctx.fillRect(cell.x - boxW * 0.5, cell.y - boxH * 0.5, boxW, boxH);
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = theme.bg;
+            ctx.fillText(cell.char, cell.x, cell.y + 2);
+          } else {
+            // Calm background ink + energized stream wake in the grid
+            const alpha = 0.22 + cell.energy * 0.78;
+            ctx.font = `${cell.energy > 0.35 ? 800 : 700} ${fontSize}px 'JetBrains Mono', 'SF Mono', 'Menlo', monospace`;
+            ctx.shadowColor = theme.ink;
+            ctx.shadowBlur = cell.energy > 0.25 ? theme.canvasGlow * cell.energy : 0;
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = theme.ink;
+            ctx.fillText(cell.char, cell.x, cell.y + 2);
+          }
+        }
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+
+        // Pass 2: Crisp Character-Level CRT Raster Scanlines
+        if (state.rasterIntensity > 0) {
+          ctx.shadowBlur = 0;
+          ctx.globalAlpha = state.rasterIntensity;
+          ctx.fillStyle = theme.bg;
+          const step = 4;
+          const sliceH = 1.5;
+          const drift = Math.floor((timeSec * 10) % step);
+          for (let y = drift; y < height; y += step) {
+            ctx.fillRect(0, y, width, sliceH);
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.restore();
+      }
+
+      function drawGridAnchor(anchor, cell, fontSize, boxW, boxH, theme) {
+        const halfW = boxW * 0.5 + anchor.pulse * 3;
+        const halfH = boxH * 0.5 + anchor.pulse * 3;
+        const bracket = Math.min(10, boxW * 0.28, boxH * 0.28);
+
+        ctx.save();
+        ctx.translate(cell.x, cell.y);
+
+        // Solid backing plate so anchor cell stays clean
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = theme.bg;
+        ctx.fillRect(-halfW, -halfH, halfW * 2, halfH * 2);
+
+        // Technical corner brackets fitted to the grid cell
+        ctx.strokeStyle = theme.ink;
+        ctx.lineWidth = 2;
+        ctx.shadowColor = theme.ink;
+        ctx.shadowBlur = theme.canvasGlow;
+
+        ctx.beginPath();
+        // Top-Left
+        ctx.moveTo(-halfW, -halfH + bracket);
+        ctx.lineTo(-halfW, -halfH);
+        ctx.lineTo(-halfW + bracket, -halfH);
+        // Top-Right
+        ctx.moveTo(halfW - bracket, -halfH);
+        ctx.lineTo(halfW, -halfH);
+        ctx.lineTo(halfW, -halfH + bracket);
+        // Bottom-Right
+        ctx.moveTo(halfW, halfH - bracket);
+        ctx.lineTo(halfW, halfH);
+        ctx.lineTo(halfW - bracket, halfH);
+        // Bottom-Left
+        ctx.moveTo(-halfW + bracket, halfH);
+        ctx.lineTo(-halfW, halfH);
+        ctx.lineTo(-halfW, halfH - bracket);
+        ctx.stroke();
+
+        // Grid-aligned 'x', 'y', or 'z' Glyph
+        ctx.font = `800 ${fontSize}px 'JetBrains Mono', 'SF Mono', 'Menlo', monospace`;
+        ctx.fillStyle = theme.ink;
+        ctx.fillText(anchor.type, 0, 2);
+
+        ctx.restore();
+      }
+
+      // --- 6. ANIMATION LOOP ---
+      let lastTime = performance.now();
+      let simTime = 0;
+      function loop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        const timeSec = now / 1000;
+        const simDt = dt * state.updateSpeed;
+
+        if (simDt > 0) {
+          simTime += simDt;
+          updateSimulation(simDt, simTime);
+        }
+        render(timeSec);
+
+        requestAnimationFrame(loop);
+      }
+
+      // --- 7. HUD CONTROLS ---
+      function applyInk(inkKey) {
+        state.ink = inkKey;
+        const t = THEMES[inkKey];
+        const root = document.documentElement;
+        root.style.setProperty('--ink-color', t.ink);
+        root.style.setProperty('--border-color', t.border);
+        root.style.setProperty('--glow-shadow', t.glow);
+
+        document.querySelectorAll('[data-ink]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.ink === inkKey);
+        });
+      }
+
+      document.querySelectorAll('[data-ink]').forEach(btn => {
+        btn.addEventListener('click', () => applyInk(btn.dataset.ink));
+      });
+
+      document.querySelectorAll('[data-tool]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.tool = btn.dataset.tool;
+          document.querySelectorAll('[data-tool]').forEach(b => {
+            b.classList.toggle('active', b.dataset.tool === state.tool);
+          });
+        });
+      });
+
+      const sliderRate = document.getElementById('sliderRate');
+      const valRate = document.getElementById('valRate');
+      sliderRate.addEventListener('input', (e) => {
+        state.emissionRate = parseInt(e.target.value, 10);
+        valRate.textContent = `${state.emissionRate}/S`;
+      });
+
+      const sliderGravity = document.getElementById('sliderGravity');
+      const valGravity = document.getElementById('valGravity');
+      sliderGravity.addEventListener('input', (e) => {
+        state.yGravity = parseFloat(e.target.value);
+        valGravity.textContent = `${state.yGravity.toFixed(1)}X`;
+      });
+
+      const sliderDeflect = document.getElementById('sliderDeflect');
+      const valDeflect = document.getElementById('valDeflect');
+      sliderDeflect.addEventListener('input', (e) => {
+        state.zDeflect = parseFloat(e.target.value);
+        valDeflect.textContent = `${state.zDeflect.toFixed(1)}X`;
+      });
+
+      const sliderTrail = document.getElementById('sliderTrail');
+      const valTrail = document.getElementById('valTrail');
+      sliderTrail.addEventListener('input', (e) => {
+        state.trailLength = parseInt(e.target.value, 10);
+        valTrail.textContent = state.trailLength;
+      });
+
+      const sliderSpeed = document.getElementById('sliderSpeed');
+      const valSpeed = document.getElementById('valSpeed');
+      sliderSpeed.addEventListener('input', (e) => {
+        state.updateSpeed = parseFloat(e.target.value);
+        valSpeed.textContent = `${state.updateSpeed.toFixed(1)}X`;
+      });
+
+      const sliderRaster = document.getElementById('sliderRaster');
+      const valRaster = document.getElementById('valRaster');
+      sliderRaster.addEventListener('input', (e) => {
+        const pct = parseInt(e.target.value, 10);
+        state.rasterIntensity = pct / 100;
+        valRaster.textContent = `${pct}%`;
+        crtOverlay.style.opacity = state.rasterIntensity;
+      });
+
+      const sliderPopulate = document.getElementById('sliderPopulate');
+      const valPopulate = document.getElementById('valPopulate');
+      sliderPopulate.addEventListener('input', (e) => {
+        state.populateCount = parseInt(e.target.value, 10);
+        valPopulate.textContent = state.populateCount;
+      });
+
+      document.getElementById('autoPopulateBtn').addEventListener('click', () => {
+        autoPopulate(state.populateCount);
+      });
+
+      const evolutionBtn = document.getElementById('evolutionBtn');
+      evolutionBtn.addEventListener('click', () => {
+        state.evolution = !state.evolution;
+        evolutionBtn.classList.toggle('active', state.evolution);
+        evolutionBtn.textContent = `EVOLUTION: ${state.evolution ? 'ON' : 'OFF'}`;
+      });
+
+      document.getElementById('resetAnchorsBtn').addEventListener('click', initDefaultAnchors);
+      document.getElementById('clearAnchorsBtn').addEventListener('click', () => {
+        anchors = [];
+        stars = [];
+        updateAnchorCount();
+      });
+
+      const toggleHudBtn = document.getElementById('toggleHudBtn');
+      function toggleHud() {
+        state.hudVisible = !state.hudVisible;
+        hudPanel.classList.toggle('collapsed', !state.hudVisible);
+        telemetry.classList.toggle('hidden', !state.hudVisible);
+        toggleHudBtn.textContent = state.hudVisible ? '[H] HUD' : '[H] SHOW';
+      }
+      toggleHudBtn.addEventListener('click', toggleHud);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'KeyH') {
+          toggleHud();
+        }
+      });
+
+      let resizeTimer;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(buildGrid, 80);
+      });
+
+      // --- BOOT ---
+      applyInk('white');
+      buildGrid();
+      initDefaultAnchors();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
