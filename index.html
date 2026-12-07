@@ -335,6 +335,8 @@
         <button id="evolutionBtn" class="hud-btn active">EVOLUTION: ON</button>
       </div>
 
+      <button id="flythroughBtn" class="hud-btn">FLYTHROUGH: OFF</button>
+
       <!-- 5. Actions -->
       <div class="btn-row-2">
         <button id="resetAnchorsBtn" class="hud-btn">RESET XYZ</button>
@@ -344,7 +346,7 @@
       <div class="hud-footer">
         CLICK NODE: CYCLE [x &rarr; y &rarr; z &rarr; OFF]<br />
         DRAG ANCHOR: REPOSITION NODE<br />
-        [H] KEY: HIDE/SHOW INTERFACE
+        [H] HIDE HUD // [F] FLYTHROUGH
       </div>
     </div>
   </div>
@@ -389,6 +391,7 @@
         rasterIntensity: 0.75,
         populateCount: 9,
         evolution: true,
+        flythrough: false,
         glyphSize: 54,
         hudVisible: true
       };
@@ -429,6 +432,78 @@
       let draggingAnchor = null;
       let pointerDownPos = { x: 0, y: 0 };
       let pointerMoved = false;
+
+      // Flythrough Camera State
+      const camera = {
+        x: width * 0.5,
+        y: height * 0.5,
+        zoom: 1,
+        targetX: width * 0.5,
+        targetY: height * 0.5,
+        targetZoom: 1,
+        waypointTimer: 0,
+        legCount: 0
+      };
+
+      function screenToWorld(sx, sy) {
+        return {
+          x: (sx - width * 0.5) / camera.zoom + camera.x,
+          y: (sy - height * 0.5) / camera.zoom + camera.y
+        };
+      }
+
+      function pickFlythroughWaypoint() {
+        camera.legCount++;
+        // Every 4th leg, pull back slightly for a broader view before diving back in
+        const wideLeg = camera.legCount % 4 === 0;
+        const nextZoom = wideLeg
+          ? 1.2 + Math.random() * 0.45
+          : 1.9 + Math.random() * 1.7;
+
+        let wx = width * (0.2 + Math.random() * 0.6);
+        let wy = height * (0.2 + Math.random() * 0.6);
+
+        if (anchors.length > 0 && Math.random() < 0.72) {
+          const anchor = anchors[Math.floor(Math.random() * anchors.length)];
+          wx = anchor.x + (Math.random() - 0.5) * cellW * 2.5;
+          wy = anchor.y + (Math.random() - 0.5) * cellH * 2.5;
+        }
+
+        const halfW = width / (2 * nextZoom);
+        const halfH = height / (2 * nextZoom);
+        camera.targetZoom = nextZoom;
+        camera.targetX = Math.max(halfW, Math.min(width - halfW, wx));
+        camera.targetY = Math.max(halfH, Math.min(height - halfH, wy));
+        camera.waypointTimer = 3.0 + Math.random() * 2.5;
+      }
+
+      function updateCamera(dt) {
+        if (state.flythrough) {
+          camera.waypointTimer -= dt;
+          if (camera.waypointTimer <= 0) {
+            pickFlythroughWaypoint();
+          }
+          const ease = 1 - Math.exp(-dt * 1.15);
+          camera.zoom += (camera.targetZoom - camera.zoom) * ease;
+          camera.x += (camera.targetX - camera.x) * ease;
+          camera.y += (camera.targetY - camera.y) * ease;
+
+          const halfW = width / (2 * camera.zoom);
+          const halfH = height / (2 * camera.zoom);
+          camera.x = Math.max(halfW, Math.min(width - halfW, camera.x));
+          camera.y = Math.max(halfH, Math.min(height - halfH, camera.y));
+        } else {
+          const ease = 1 - Math.exp(-dt * 4.5);
+          camera.zoom += (1 - camera.zoom) * ease;
+          camera.x += (width * 0.5 - camera.x) * ease;
+          camera.y += (height * 0.5 - camera.y) * ease;
+          if (Math.abs(camera.zoom - 1) < 0.001) {
+            camera.zoom = 1;
+            camera.x = width * 0.5;
+            camera.y = height * 0.5;
+          }
+        }
+      }
 
       // Utility: Random Punctuation Character (strictly from !@#^&*()-=_+{};:"’<>,./\|)
       function randomPunctuation() {
@@ -627,24 +702,26 @@
       // --- 3. POINTER INTERACTIONS (PLACE / CYCLE / DRAG ANCHORS) ---
       canvas.addEventListener('pointerdown', (e) => {
         const rect = canvas.getBoundingClientRect();
-        const px = e.clientX - rect.left;
-        const py = e.clientY - rect.top;
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const world = screenToWorld(sx, sy);
 
-        pointerDownPos = { x: px, y: py };
+        pointerDownPos = { x: sx, y: sy };
         pointerMoved = false;
-        draggingAnchor = findAnchorAt(px, py, 52);
+        draggingAnchor = findAnchorAt(world.x, world.y, 52 / camera.zoom);
       });
 
       canvas.addEventListener('pointermove', (e) => {
         if (!draggingAnchor) return;
         const rect = canvas.getBoundingClientRect();
-        const px = e.clientX - rect.left;
-        const py = e.clientY - rect.top;
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
 
-        if (Math.hypot(px - pointerDownPos.x, py - pointerDownPos.y) > 6) {
+        if (Math.hypot(sx - pointerDownPos.x, sy - pointerDownPos.y) > 6) {
           pointerMoved = true;
         }
-        const snapped = snapToGrid(px, py);
+        const world = screenToWorld(sx, sy);
+        const snapped = snapToGrid(world.x, world.y);
         draggingAnchor.col = snapped.col;
         draggingAnchor.row = snapped.row;
         draggingAnchor.x = snapped.x;
@@ -657,11 +734,12 @@
 
       canvas.addEventListener('pointerup', (e) => {
         const rect = canvas.getBoundingClientRect();
-        const px = e.clientX - rect.left;
-        const py = e.clientY - rect.top;
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const world = screenToWorld(sx, sy);
 
         if (!pointerMoved) {
-          const hit = findAnchorAt(px, py, 52);
+          const hit = findAnchorAt(world.x, world.y, 52 / camera.zoom);
           if (hit) {
             // Cycle existing anchor: x -> y -> z -> remove
             const idx = ANCHOR_TYPES.indexOf(hit.type);
@@ -677,7 +755,7 @@
             const chosenType = state.tool === 'cycle'
               ? ANCHOR_TYPES[nextSpawnTypeIdx++ % ANCHOR_TYPES.length]
               : state.tool;
-            const snapped = snapToGrid(px, py);
+            const snapped = snapToGrid(world.x, world.y);
 
             anchors.push(createAnchor(chosenType, snapped.col, snapped.row, 1));
           }
@@ -1005,6 +1083,11 @@
         ctx.fillStyle = theme.bg;
         ctx.fillRect(0, 0, width, height);
 
+        ctx.save();
+        ctx.translate(width * 0.5, height * 0.5);
+        ctx.scale(camera.zoom, camera.zoom);
+        ctx.translate(-camera.x, -camera.y);
+
         const fontSize = state.glyphSize;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -1050,8 +1133,9 @@
         }
         ctx.globalAlpha = 1;
         ctx.shadowBlur = 0;
+        ctx.restore();
 
-        // Pass 2: Crisp Character-Level CRT Raster Scanlines
+        // Pass 2: Crisp Character-Level CRT Raster Scanlines (screen-space)
         if (state.rasterIntensity > 0) {
           ctx.shadowBlur = 0;
           ctx.globalAlpha = state.rasterIntensity;
@@ -1128,6 +1212,7 @@
           simTime += simDt;
           updateSimulation(simDt, simTime);
         }
+        updateCamera(dt);
         render(timeSec);
 
         requestAnimationFrame(loop);
@@ -1222,6 +1307,17 @@
         evolutionBtn.textContent = `EVOLUTION: ${state.evolution ? 'ON' : 'OFF'}`;
       });
 
+      const flythroughBtn = document.getElementById('flythroughBtn');
+      function toggleFlythrough() {
+        state.flythrough = !state.flythrough;
+        flythroughBtn.classList.toggle('active', state.flythrough);
+        flythroughBtn.textContent = `FLYTHROUGH: ${state.flythrough ? 'ON' : 'OFF'}`;
+        if (state.flythrough) {
+          camera.waypointTimer = 0;
+        }
+      }
+      flythroughBtn.addEventListener('click', toggleFlythrough);
+
       document.getElementById('resetAnchorsBtn').addEventListener('click', initDefaultAnchors);
       document.getElementById('clearAnchorsBtn').addEventListener('click', () => {
         anchors = [];
@@ -1243,6 +1339,8 @@
       window.addEventListener('keydown', (e) => {
         if (e.code === 'KeyH') {
           toggleHud();
+        } else if (e.code === 'KeyF') {
+          toggleFlythrough();
         }
       });
 
