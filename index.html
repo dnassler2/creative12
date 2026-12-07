@@ -1353,7 +1353,7 @@
       // --- BOOT ---
       applyInk('white');
       buildGrid();
-      initDefaultAnchors();
+      autoPopulate(state.populateCount);
       requestAnimationFrame(loop);
     })();
   </script>
